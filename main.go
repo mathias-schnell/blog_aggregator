@@ -1,33 +1,54 @@
 package main
 
 import (
-	"encoding/json"
+	"database/sql"
 	"fmt"
+	"os"
 
+	_ "github.com/lib/pq"
 	"github.com/mathias-schnell/blog_aggregator/internal/config"
+	"github.com/mathias-schnell/blog_aggregator/internal/database"
 )
 
 func main() {
 	conf, err := config.Read()
 	if err != nil {
-		fmt.Println("Error reading config:", err)
-		return
+		fmt.Println("error reading config:", err)
+		os.Exit(1)
 	}
 
-	conf.SetUser("mathias")
-
-	conf, err = config.Read()
+	db, err := sql.Open("postgres", conf.ConnStr)
 	if err != nil {
-		fmt.Println("Error reading config:", err)
-		return
+		fmt.Println("error opening database:", err)
+		os.Exit(1)
+	}
+	defer db.Close()
+
+	s := &state{
+		db:     database.New(db),
+		config: conf,
 	}
 
-	json_data, err := json.MarshalIndent(conf, "", "    ")
+	cmds := &commands{
+		callbacks: make(map[string]func(*state, command) error),
+	}
+	cmds.register("login", handlerLogin)
+	cmds.register("register", handlerRegister)
+	cmds.register("reset", handlerReset)
 
+	args := os.Args[1:]
+	if len(args) == 0 {
+		fmt.Println("no command provided")
+		os.Exit(1)
+	}
+
+	cmd := command{
+		name: args[0],
+		args: args[1:],
+	}
+	err = cmds.run(s, cmd)
 	if err != nil {
-		fmt.Println("Error marshaling config:", err)
-		return
+		fmt.Println("error running command:", err)
+		os.Exit(1)
 	}
-
-	fmt.Println(string(json_data))
 }

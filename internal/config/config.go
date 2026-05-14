@@ -9,6 +9,7 @@ import (
 type Config struct {
 	DbURL           string `json:"db_url"`
 	CurrentUserName string `json:"current_user_name"`
+	ConnStr         string `json:"conn_str"`
 }
 
 func config_path() (string, error) {
