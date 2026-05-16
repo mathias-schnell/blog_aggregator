@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/xml"
 	"fmt"
+	"html"
+	"net/http"
 	"time"
 
 	"github.com/google/uuid"
@@ -11,17 +14,33 @@ import (
 	"github.com/mathias-schnell/blog_aggregator/internal/database"
 )
 
-type state struct {
-	db     *database.Queries
-	config *config.Config
-}
-
 type command struct {
 	name string
 	args []string
 }
 type commands struct {
 	callbacks map[string]func(*state, command) error
+}
+
+type state struct {
+	db     *database.Queries
+	config *config.Config
+}
+
+type RSSFeed struct {
+	Channel struct {
+		Title       string    `xml:"title"`
+		Link        string    `xml:"link"`
+		Description string    `xml:"description"`
+		Item        []RSSItem `xml:"item"`
+	} `xml:"channel"`
+}
+
+type RSSItem struct {
+	Title       string `xml:"title"`
+	Link        string `xml:"link"`
+	Description string `xml:"description"`
+	PubDate     string `xml:"pubDate"`
 }
 
 func (c *commands) run(s *state, cmd command) error {
@@ -34,6 +53,75 @@ func (c *commands) run(s *state, cmd command) error {
 
 func (c *commands) register(name string, f func(*state, command) error) {
 	c.callbacks[name] = f
+}
+
+func fetch_feed(ctx context.Context, feed_url string) (*RSSFeed, error) {
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodGet,
+		feed_url,
+		nil,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf(
+			"unexpected status code: %d",
+			res.StatusCode,
+		)
+	}
+
+	var feed RSSFeed
+
+	decoder := xml.NewDecoder(res.Body)
+
+	err = decoder.Decode(&feed)
+	if err != nil {
+		return nil, err
+	}
+
+	return &feed, nil
+}
+
+func handlerAggregate(s *state, cmd command) error {
+	feed_url := "https://www.wagslane.dev/index.xml"
+	feed, err := fetch_feed(context.Background(), feed_url)
+	if err != nil {
+		return fmt.Errorf("error fetching feed: %v", err)
+	}
+
+	fmt.Printf("Feed title: %s\n", html.UnescapeString(feed.Channel.Title))
+	for _, item := range feed.Channel.Item {
+		fmt.Printf("* %s\n", html.UnescapeString(item.Title))
+		fmt.Printf("\t%s\n", html.UnescapeString(item.Description))
+	}
+
+	return nil
+}
+
+func handlerGetUsers(s *state, cmd command) error {
+	users, err := s.db.GetUsers(context.Background())
+	if err != nil {
+		return fmt.Errorf("error getting users: %v", err)
+	}
+
+	for _, user := range users {
+		fmt.Printf("* %s", user.Name)
+		if user.Name == s.config.CurrentUserName {
+			fmt.Printf(" (current)")
+		}
+		fmt.Println()
+	}
+
+	return nil
 }
 
 func handlerLogin(s *state, cmd command) error {
@@ -92,22 +180,5 @@ func handlerReset(s *state, cmd command) error {
 	}
 
 	fmt.Println("Users reset")
-	return nil
-}
-
-func handlerGetUsers(s *state, cmd command) error {
-	users, err := s.db.GetUsers(context.Background())
-	if err != nil {
-		return fmt.Errorf("error getting users: %v", err)
-	}
-
-	for _, user := range users {
-		fmt.Printf("* %s", user.Name)
-		if user.Name == s.config.CurrentUserName {
-			fmt.Printf(" (current)")
-		}
-		fmt.Println()
-	}
-
 	return nil
 }
