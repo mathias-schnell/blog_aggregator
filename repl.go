@@ -91,6 +91,39 @@ func fetch_feed(ctx context.Context, feed_url string) (*RSSFeed, error) {
 	return &feed, nil
 }
 
+func handlerAddFeed(s *state, cmd command) error {
+	if len(cmd.args) < 2 {
+		return fmt.Errorf("usage: addfeed <name> <url>")
+	}
+
+	name := cmd.args[0]
+	url := cmd.args[1]
+
+	user, err := s.db.GetUser(context.Background(), s.config.CurrentUserName)
+	if err != nil {
+		return fmt.Errorf("user does not exist")
+	}
+
+	feed, err := s.db.CreateFeed(context.Background(), database.CreateFeedParams{
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+		Name:      name,
+		Url:       url,
+		UserID:    user.ID,
+	})
+	if err != nil {
+		return fmt.Errorf("error creating feed: %v", err)
+	}
+
+	fmt.Printf("New feed added\n\n")
+	fmt.Printf("Created at: %s\n", feed.CreatedAt)
+	fmt.Printf("Updated at: %s\n", feed.UpdatedAt)
+	fmt.Printf("Name: %s\n", feed.Name)
+	fmt.Printf("URL: %s\n", feed.Url)
+	fmt.Printf("User ID: %s\n", feed.UserID)
+	return nil
+}
+
 func handlerAggregate(s *state, cmd command) error {
 	feed_url := "https://www.wagslane.dev/index.xml"
 	feed, err := fetch_feed(context.Background(), feed_url)
