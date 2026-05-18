@@ -140,6 +140,19 @@ func handlerAggregate(s *state, cmd command) error {
 	return nil
 }
 
+func handlerGetAllFeeds(s *state, cmd command) error {
+	feeds, err := s.db.GetAllFeeds(context.Background())
+	if err != nil {
+		return fmt.Errorf("error getting feeds: %v", err)
+	}
+
+	for _, feed := range feeds {
+		fmt.Printf("* %s (%s) by %s\n", feed.Name, feed.Url, feed.Name_2)
+	}
+
+	return nil
+}
+
 func handlerGetUsers(s *state, cmd command) error {
 	users, err := s.db.GetUsers(context.Background())
 	if err != nil {
