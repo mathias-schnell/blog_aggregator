@@ -39,6 +39,8 @@ func main() {
 	cmds.register("agg", handlerAggregate)
 	cmds.register("addfeed", handlerAddFeed)
 	cmds.register("feeds", handlerGetAllFeeds)
+	cmds.register("follow", handlerFollowFeed)
+	cmds.register("following", handlerGetCurrentUserFeeds)
 
 	args := os.Args[1:]
 	if len(args) == 0 {

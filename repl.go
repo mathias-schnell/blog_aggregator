@@ -99,7 +99,7 @@ func handlerAddFeed(s *state, cmd command) error {
 	name := cmd.args[0]
 	url := cmd.args[1]
 
-	user, err := s.db.GetUser(context.Background(), s.config.CurrentUserName)
+	user, err := s.db.GetUserByName(context.Background(), s.config.CurrentUserName)
 	if err != nil {
 		return fmt.Errorf("user does not exist")
 	}
@@ -113,6 +113,16 @@ func handlerAddFeed(s *state, cmd command) error {
 	})
 	if err != nil {
 		return fmt.Errorf("error creating feed: %v", err)
+	}
+
+	_, err = s.db.CreateFeedFollow(context.Background(), database.CreateFeedFollowParams{
+		UserID:    user.ID,
+		FeedID:    feed.ID,
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+	})
+	if err != nil {
+		return fmt.Errorf("error creating feed follow: %v", err)
 	}
 
 	fmt.Printf("New feed added\n\n")
@@ -140,6 +150,37 @@ func handlerAggregate(s *state, cmd command) error {
 	return nil
 }
 
+func handlerFollowFeed(s *state, cmd command) error {
+	if len(cmd.args) < 1 {
+		return fmt.Errorf("usage: follow <feed_url>")
+	}
+
+	feed_url := cmd.args[0]
+
+	user, err := s.db.GetUserByName(context.Background(), s.config.CurrentUserName)
+	if err != nil {
+		return fmt.Errorf("user does not exist")
+	}
+
+	feed, err := s.db.GetFeedByURL(context.Background(), feed_url)
+	if err != nil {
+		return fmt.Errorf("feed does not exist")
+	}
+
+	feedfollow, err := s.db.CreateFeedFollow(context.Background(), database.CreateFeedFollowParams{
+		UserID:    user.ID,
+		FeedID:    feed.ID,
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+	})
+	if err != nil {
+		return fmt.Errorf("error following feed: %v", err)
+	}
+
+	fmt.Printf("User %s is now following feed: %s\n", feedfollow.UserName, feedfollow.FeedName)
+	return nil
+}
+
 func handlerGetAllFeeds(s *state, cmd command) error {
 	feeds, err := s.db.GetAllFeeds(context.Background())
 	if err != nil {
@@ -148,6 +189,19 @@ func handlerGetAllFeeds(s *state, cmd command) error {
 
 	for _, feed := range feeds {
 		fmt.Printf("* %s (%s) by %s\n", feed.Name, feed.Url, feed.Name_2)
+	}
+
+	return nil
+}
+
+func handlerGetCurrentUserFeeds(s *state, cmd command) error {
+	feedFollows, err := s.db.GetFeedFollowsByUserName(context.Background(), s.config.CurrentUserName)
+	if err != nil {
+		return fmt.Errorf("error getting feeds: %v", err)
+	}
+
+	for _, feedFollow := range feedFollows {
+		fmt.Printf("* %s\n", feedFollow.FeedName)
 	}
 
 	return nil
@@ -175,7 +229,7 @@ func handlerLogin(s *state, cmd command) error {
 		return fmt.Errorf("usage: login <username>")
 	}
 
-	_, err := s.db.GetUser(context.Background(), cmd.args[0])
+	_, err := s.db.GetUserByName(context.Background(), cmd.args[0])
 	if err != nil {
 		return fmt.Errorf("user does not exist")
 	}
@@ -194,7 +248,7 @@ func handlerRegister(s *state, cmd command) error {
 		return fmt.Errorf("usage: register <username>")
 	}
 
-	_, err := s.db.GetUser(context.Background(), cmd.args[0])
+	_, err := s.db.GetUserByName(context.Background(), cmd.args[0])
 	if err == nil {
 		return fmt.Errorf("user already exists")
 	}
