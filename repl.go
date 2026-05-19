@@ -273,6 +273,30 @@ func handlerReset(s *state, cmd command) error {
 	return nil
 }
 
+func handlerUnfollowFeed(s *state, cmd command, user database.User) error {
+	if len(cmd.args) < 1 {
+		return fmt.Errorf("usage: unfollow <feed_url>")
+	}
+
+	feed_url := cmd.args[0]
+
+	feed, err := s.db.GetFeedByURL(context.Background(), feed_url)
+	if err != nil {
+		return fmt.Errorf("feed does not exist")
+	}
+
+	err = s.db.DeleteFeedFollowsByUserIDAndFeedID(context.Background(), database.DeleteFeedFollowsByUserIDAndFeedIDParams{
+		UserID: user.ID,
+		FeedID: feed.ID,
+	})
+	if err != nil {
+		return fmt.Errorf("error unfollowing feed: %v", err)
+	}
+
+	fmt.Printf("User %s is no longer following feed: %s\n", user.Name, feed.Name)
+	return nil
+}
+
 func middlewareLoggedIn(handler func(s *state, cmd command, user database.User) error) func(*state, command) error {
 	return func(s *state, cmd command) error {
 		user, err := s.db.GetUserByName(context.Background(), s.config.CurrentUserName)
