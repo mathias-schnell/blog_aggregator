@@ -91,18 +91,13 @@ func fetch_feed(ctx context.Context, feed_url string) (*RSSFeed, error) {
 	return &feed, nil
 }
 
-func handlerAddFeed(s *state, cmd command) error {
+func handlerAddFeed(s *state, cmd command, user database.User) error {
 	if len(cmd.args) < 2 {
 		return fmt.Errorf("usage: addfeed <name> <url>")
 	}
 
 	name := cmd.args[0]
 	url := cmd.args[1]
-
-	user, err := s.db.GetUserByName(context.Background(), s.config.CurrentUserName)
-	if err != nil {
-		return fmt.Errorf("user does not exist")
-	}
 
 	feed, err := s.db.CreateFeed(context.Background(), database.CreateFeedParams{
 		CreatedAt: time.Now(),
@@ -150,17 +145,12 @@ func handlerAggregate(s *state, cmd command) error {
 	return nil
 }
 
-func handlerFollowFeed(s *state, cmd command) error {
+func handlerFollowFeed(s *state, cmd command, user database.User) error {
 	if len(cmd.args) < 1 {
 		return fmt.Errorf("usage: follow <feed_url>")
 	}
 
 	feed_url := cmd.args[0]
-
-	user, err := s.db.GetUserByName(context.Background(), s.config.CurrentUserName)
-	if err != nil {
-		return fmt.Errorf("user does not exist")
-	}
 
 	feed, err := s.db.GetFeedByURL(context.Background(), feed_url)
 	if err != nil {
@@ -194,7 +184,7 @@ func handlerGetAllFeeds(s *state, cmd command) error {
 	return nil
 }
 
-func handlerGetCurrentUserFeeds(s *state, cmd command) error {
+func handlerGetCurrentUserFeeds(s *state, cmd command, user database.User) error {
 	feedFollows, err := s.db.GetFeedFollowsByUserName(context.Background(), s.config.CurrentUserName)
 	if err != nil {
 		return fmt.Errorf("error getting feeds: %v", err)
@@ -281,4 +271,15 @@ func handlerReset(s *state, cmd command) error {
 
 	fmt.Println("Users reset")
 	return nil
+}
+
+func middlewareLoggedIn(handler func(s *state, cmd command, user database.User) error) func(*state, command) error {
+	return func(s *state, cmd command) error {
+		user, err := s.db.GetUserByName(context.Background(), s.config.CurrentUserName)
+		if err != nil {
+			return fmt.Errorf("user does not exist")
+		}
+
+		return handler(s, cmd, user)
+	}
 }
