@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/xml"
 	"fmt"
 	"html"
@@ -130,19 +131,22 @@ func handlerAddFeed(s *state, cmd command, user database.User) error {
 }
 
 func handlerAggregate(s *state, cmd command) error {
-	feed_url := "https://www.wagslane.dev/index.xml"
-	feed, err := fetch_feed(context.Background(), feed_url)
+	if len(cmd.args) < 1 {
+		return fmt.Errorf("usage: agg <time_interval>")
+	}
+
+	timeBetweenRequests, err := time.ParseDuration(cmd.args[0])
 	if err != nil {
-		return fmt.Errorf("error fetching feed: %v", err)
+		return fmt.Errorf("invalid time interval")
 	}
 
-	fmt.Printf("Feed title: %s\n", html.UnescapeString(feed.Channel.Title))
-	for _, item := range feed.Channel.Item {
-		fmt.Printf("* %s\n", html.UnescapeString(item.Title))
-		fmt.Printf("\t%s\n", html.UnescapeString(item.Description))
+	fmt.Printf("Collecting feeds every %s\n", timeBetweenRequests)
+	ticker := time.NewTicker(timeBetweenRequests)
+	for ; ; <-ticker.C {
+		if err := scrapeFeeds(s); err != nil {
+			fmt.Printf("error scraping feeds: %v\n", err)
+		}
 	}
-
-	return nil
 }
 
 func handlerFollowFeed(s *state, cmd command, user database.User) error {
@@ -306,4 +310,37 @@ func middlewareLoggedIn(handler func(s *state, cmd command, user database.User) 
 
 		return handler(s, cmd, user)
 	}
+}
+
+func scrapeFeeds(s *state) error {
+	feed, err := s.db.GetNextFeedToFetch(context.Background())
+	if err != nil {
+		return fmt.Errorf("error getting next feed to fetch: %v", err)
+	}
+
+	fmt.Printf("Fetching feed: %s\n", feed.Name)
+
+	fetchedFeed, err := fetch_feed(context.Background(), feed.Url)
+	if err != nil {
+		return fmt.Errorf("error fetching feed: %v", err)
+	}
+
+	err = s.db.MarkFeedFetched(context.Background(), database.MarkFeedFetchedParams{
+		LastFetchedAt: sql.NullTime{
+			Time:  time.Now(),
+			Valid: true,
+		},
+		ID: feed.ID,
+	})
+	if err != nil {
+		return fmt.Errorf("error marking feed as fetched: %v", err)
+	}
+
+	fmt.Printf("Feed title: %s\n", html.UnescapeString(fetchedFeed.Channel.Title))
+	for _, item := range fetchedFeed.Channel.Item {
+		fmt.Printf("* %s\n", html.UnescapeString(item.Title))
+		fmt.Printf("\t%s\n", html.UnescapeString(item.Description))
+	}
+
+	return nil
 }
