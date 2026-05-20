@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -147,6 +149,30 @@ func handlerAggregate(s *state, cmd command) error {
 			fmt.Printf("error scraping feeds: %v\n", err)
 		}
 	}
+}
+
+func handlerBrowsePosts(s *state, cmd command, user database.User) error {
+	posts, err := s.db.GetPostsForUserByName(context.Background(), user.Name)
+	if err != nil {
+		return fmt.Errorf("error getting posts: %v", err)
+	}
+
+	limit := 2
+	if len(cmd.args) > 0 {
+		limit, err = strconv.Atoi(cmd.args[0])
+		if err != nil {
+			return fmt.Errorf("invalid limit: %v", err)
+		}
+	}
+
+	for i, post := range posts {
+		if i >= limit {
+			break
+		}
+		fmt.Printf("* %s (%s)\n", post.Title, post.Url)
+	}
+
+	return nil
 }
 
 func handlerFollowFeed(s *state, cmd command, user database.User) error {
@@ -336,10 +362,32 @@ func scrapeFeeds(s *state) error {
 		return fmt.Errorf("error marking feed as fetched: %v", err)
 	}
 
-	fmt.Printf("Feed title: %s\n", html.UnescapeString(fetchedFeed.Channel.Title))
 	for _, item := range fetchedFeed.Channel.Item {
-		fmt.Printf("* %s\n", html.UnescapeString(item.Title))
-		fmt.Printf("\t%s\n", html.UnescapeString(item.Description))
+		var pubDate sql.NullTime
+		if t, err := time.Parse("Mon, 02 Jan 2006 15:04:05 -0700", item.PubDate); err != nil {
+			fmt.Printf("error parsing pubDate, setting to null")
+		} else {
+			pubDate = sql.NullTime{
+				Time:  t,
+				Valid: true,
+			}
+		}
+		_, err = s.db.CreatePost(context.Background(), database.CreatePostParams{
+			CreatedAt:   time.Now(),
+			UpdatedAt:   time.Now(),
+			Title:       html.UnescapeString(item.Title),
+			Url:         item.Link,
+			Description: html.UnescapeString(item.Description),
+			PublishedAt: pubDate,
+			FeedID:      feed.ID,
+		})
+		if err != nil {
+			if !strings.Contains(err.Error(), "duplicate key value violates unique constraint") {
+				fmt.Printf("error creating post: %v\n", err)
+			}
+			continue
+		}
+		fmt.Printf("Post created: %s\n", item.Title)
 	}
 
 	return nil
