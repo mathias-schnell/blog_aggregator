@@ -17,6 +17,8 @@ import (
 	"github.com/mathias-schnell/blog_aggregator/internal/database"
 )
 
+const version = "1.0.0"
+
 type command struct {
 	name string
 	args []string
@@ -244,6 +246,26 @@ func handlerGetUsers(s *state, cmd command) error {
 	return nil
 }
 
+func handlerHelp(s *state, cmd command) error {
+	fmt.Println("Available commands:")
+	fmt.Println("  No authentication required:")
+	fmt.Println("    agg <time_interval> - Collect feeds every time interval (e.g. 1m, 30s)")
+	fmt.Println("    feeds - List all available feeds")
+	fmt.Println("    help - Show this help message")
+	fmt.Println("    login <username> - Log in as a user")
+	fmt.Println("    register <username> - Register a new user and log in")
+	fmt.Println("    reset - Reset all users (for testing purposes)")
+	fmt.Println("    users - List all users")
+	fmt.Println("    version - Show version information")
+	fmt.Println("  Authentication required:")
+	fmt.Println("    addfeed <name> <url> - Add a new feed")
+	fmt.Println("    browse [limit] - Browse posts from followed feeds (default limit: 2)")
+	fmt.Println("    follow <feed_url> - Follow a feed by URL")
+	fmt.Println("    following - List followed feeds")
+	fmt.Println("    unfollow <feed_url> - Unfollow a feed by URL")
+	return nil
+}
+
 func handlerLogin(s *state, cmd command) error {
 	if len(cmd.args) < 1 {
 		return fmt.Errorf("usage: login <username>")
@@ -324,6 +346,11 @@ func handlerUnfollowFeed(s *state, cmd command, user database.User) error {
 	}
 
 	fmt.Printf("User %s is no longer following feed: %s\n", user.Name, feed.Name)
+	return nil
+}
+
+func handlerVersion(s *state, cmd command) error {
+	fmt.Println("gator version " + version)
 	return nil
 }
 

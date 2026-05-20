@@ -32,17 +32,21 @@ func main() {
 	cmds := &commands{
 		callbacks: make(map[string]func(*state, command) error),
 	}
+
+	cmds.register("agg", handlerAggregate)
+	cmds.register("feeds", handlerGetAllFeeds)
+	cmds.register("help", handlerHelp)
 	cmds.register("login", handlerLogin)
 	cmds.register("register", handlerRegister)
 	cmds.register("reset", handlerReset)
 	cmds.register("users", handlerGetUsers)
-	cmds.register("agg", handlerAggregate)
+	cmds.register("version", handlerVersion)
+
 	cmds.register("addfeed", middlewareLoggedIn(handlerAddFeed))
-	cmds.register("feeds", handlerGetAllFeeds)
+	cmds.register("browse", middlewareLoggedIn(handlerBrowsePosts))
 	cmds.register("follow", middlewareLoggedIn(handlerFollowFeed))
 	cmds.register("following", middlewareLoggedIn(handlerGetCurrentUserFeeds))
 	cmds.register("unfollow", middlewareLoggedIn(handlerUnfollowFeed))
-	cmds.register("browse", middlewareLoggedIn(handlerBrowsePosts))
 
 	args := os.Args[1:]
 	if len(args) == 0 {
